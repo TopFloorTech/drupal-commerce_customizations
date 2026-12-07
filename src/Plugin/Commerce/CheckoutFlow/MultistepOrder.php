@@ -53,14 +53,15 @@ class MultistepOrder extends MultistepDefault {
    * {@inheritdoc}
    */
   public function redirectToStep($step_id) {
-    $this->order->set('checkout_step', $step_id);
+    $order = $this->getOrder();
+    $order->set('checkout_step', $step_id);
     if ($step_id == 'complete') {
-      $transition = $this->order->getState()->getWorkflow()->getTransition('place');
-      $this->order->getState()->applyTransition($transition);
+      $transition = $order->getState()->getWorkflow()->getTransition('place');
+      $order->getState()->applyTransition($transition);
     }
-    $this->order->save();
+    $order->save();
     $url = Url::fromRoute('commerce_checkout.form', [
-      'commerce_order' => $this->order->id(),
+      'commerce_order' => $order->id(),
       'step' => $step_id,
     ], $this->getUrlOptions($step_id));
     throw new NeedsRedirectException($url->toString());
@@ -71,8 +72,9 @@ class MultistepOrder extends MultistepDefault {
 
     if ($next_step_id = $this->getNextStepId($form['#step_id'])) {
       if ($next_step_id == 'complete') {
+        $order = $this->getOrder();
         $form_state->setRedirect('commerce_checkout.form', [
-          'commerce_order' => $this->order->id(),
+          'commerce_order' => $order->id(),
           'step' => $next_step_id,
         ], $this->getUrlOptions($next_step_id));
       }
@@ -85,12 +87,13 @@ class MultistepOrder extends MultistepDefault {
    * @return array|array[]
    */
   protected function getUrlOptions($step_id): array {
+    $order = $this->getOrder();
     $options = [];
     if ($step_id == 'complete') {
       $type = 'quote';
-      if (QuoteCartHelper::isMixedCart($this->order)) {
+      if (QuoteCartHelper::isMixedCart($order)) {
         $type = 'mixed';
-      } elseif (QuoteCartHelper::isPurchaseCart($this->order)) {
+      } elseif (QuoteCartHelper::isPurchaseCart($order)) {
         $type = 'order';
       }
 
