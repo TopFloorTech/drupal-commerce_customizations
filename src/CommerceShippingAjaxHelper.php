@@ -128,7 +128,7 @@ class CommerceShippingAjaxHelper {
       $shipments[] = $shipment;
     }
 
-    $order->shipments = $shipments;
+    $order->set('shipments', $shipments);
   }
 
 }

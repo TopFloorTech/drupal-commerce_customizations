@@ -67,21 +67,24 @@ function commerce_customizations_get_customer_name(OrderInterface $order) {
     $name = '';
     if (NULL !== $customer) {
       if ($order->getCustomer()->isAnonymous()) {
-        /** @var \Drupal\commerce_shipping\Entity\ShipmentInterface $shipment */
-        $shipment = $order->get('shipments')->first()->entity;
+        /** @var \Drupal\commerce_shipping\Entity\ShipmentInterface[] $shipments */
+        $shipments = $order->get('shipments')->referencedEntities();
+        if (!empty($shipments)) {
+          $shipment = $shipments[0];
+          $profile = QuoteCartHelper::isPurchaseCart($order)
+            ? $order->getBillingProfile()
+            : $shipment->getShippingProfile();
 
-        $profile = QuoteCartHelper::isPurchaseCart($order)
-          ? $order->getBillingProfile()
-          : $shipment->getShippingProfile();
+          /** @var \Drupal\address\Plugin\Field\FieldType\AddressItem $address */
+          $address = $profile->get('address')->first();
 
-        /** @var \Drupal\address\Plugin\Field\FieldType\AddressItem $address */
-        $address = $profile->get('address')->first();
+          $name = $address->getGivenName();
 
-        $name = $address->getGivenName();
+        }
       }
-      else {
-        $name = (NULL !== $customer) ? $customer->getDisplayName() : '';
-      }
+    }
+    if (empty($name)) {
+      $name = $customer ? $customer->getDisplayName() : '';
     }
 
     return $name;
@@ -136,7 +139,14 @@ function commerce_customizations_expand_billing_info(OrderInterface $order)
   return $billing_info;
 }
 
-function commerce_customizations_expand_shipping_info(OrderInterface $order) {
+/**
+ * Expands shipping information.
+ *
+ * @param \Drupal\commerce_order\Entity\OrderInterface $order
+ *
+ * @return array
+ */
+function commerce_customizations_expand_shipping_info(OrderInterface $order): array {
   $shipping_info = [];
   $shipping_data = \Drupal::service('commerce_shipping.order_shipment_summary')->build($order);
 
@@ -146,12 +156,14 @@ function commerce_customizations_expand_shipping_info(OrderInterface $order) {
     $shipping_info = commerce_customizations_expand_profile_variables($shipping_profile);
   }
 
-  /** @var \Drupal\commerce_shipping\Entity\ShipmentInterface $shipment */
-  $shipment = $shipping_data[0]['shipment']['#commerce_shipment'];
-  $shipping_service = $shipment->getShippingService();
-  $services = $shipment->getShippingMethod()->getPlugin()->getServices();
-  $service = $services[$shipping_service]->getLabel();
-  $shipping_info['method'] = $service;
+  if (isset($shipping_data[0]['shipment']['#commerce_shipment'])) {
+    /** @var \Drupal\commerce_shipping\Entity\ShipmentInterface $shipment */
+    $shipment = $shipping_data[0]['shipment']['#commerce_shipment'];
+    $shipping_service = $shipment->getShippingService();
+    $services = $shipment->getShippingMethod()->getPlugin()->getServices();
+    $service = $services[$shipping_service]->getLabel();
+    $shipping_info['method'] = $service;
+  }
 
   return $shipping_info;
 }
@@ -163,7 +175,7 @@ function commerce_customizations_expand_shipping_info(OrderInterface $order) {
  * @return array
  *   The expanded profile variables.
  */
-function commerce_customizations_expand_profile_variables(ProfileInterface $profile) {
+function commerce_customizations_expand_profile_variables(ProfileInterface $profile): array {
   try {
     /** @var \Drupal\address\Plugin\Field\FieldType\AddressItem $address */
     $address = $profile->get('address')->first();
@@ -194,7 +206,10 @@ function commerce_customizations_expand_profile_variables(ProfileInterface $prof
   }
 }
 
-function commerce_customizations_preprocess_commerce_order(&$variables) {
+/**
+ * Implements hook_preprocess_entity_type().
+ */
+function commerce_customizations_preprocess_commerce_order(array &$variables): void {
   /** @var \Drupal\commerce_order\Entity\OrderInterface $order */
   $order = $variables['elements']['#commerce_order'];
 
@@ -213,7 +228,7 @@ function commerce_customizations_preprocess_commerce_order(&$variables) {
 /**
  * Implements hook_entity_presave().
  */
-function commerce_customizations_commerce_product_presave(EntityInterface $entity) {
+function commerce_customizations_commerce_product_presave(EntityInterface $entity): void {
   /** @var \Drupal\commerce_product\Entity\ProductInterface $entity */
 
   if ($entity->hasField('field_main_category')) {
